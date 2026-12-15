@@ -160,12 +160,14 @@ impl Workspace {
         // 回滚: one row each, the version and its date, the button or why not; offered where
         // an update is (not the web, not iOS)
         let back: Vec<AnyElement> = if cfg!(any(target_family = "wasm", target_os = "ios")) { vec![] } else {
+            // Asked once for the page, not once per 回滚 row: the page redraws every frame it scrolls.
+            let replaceable = crate::update::can_replace_itself();
             releases.iter().filter(|r| crate::update::newer(VERSION, r.version)).take(2).map(|r| {
                 let desc = match blocked(r.format, library) {
                     Some(why) => why.into(),
                     None => tr("文档、文件夹和设置都会保留。", "Your documents, folders and settings stay.").into(),
                 };
-                crate::settings::row(crate::localized_format!("Quiet {}（{}）", "Quiet {} ({})", r.version, r.date), Some(desc), self.rollback_control(r.version, r.format, library, &busy, cx)).into_any_element()
+                crate::settings::row(crate::localized_format!("Quiet {}（{}）", "Quiet {} ({})", r.version, r.date), Some(desc), self.rollback_control(r.version, r.format, library, &busy, replaceable, cx)).into_any_element()
             }).collect()
         };
         let mut card = Card::new("changelog").w_full().overflow_hidden();
@@ -211,13 +213,13 @@ impl Workspace {
 
     /// 回滚 for `version`: the button, its progress while the package comes down, off when the
     /// version can't open this library; a copy that can't replace itself gets the version's page.
-    fn rollback_control(&self, version: &'static str, format: u32, library: u32, busy: &crate::update::RollbackState, cx: &mut Context<Self>) -> AnyElement {
+    fn rollback_control(&self, version: &'static str, format: u32, library: u32, busy: &crate::update::RollbackState, replaceable: bool, cx: &mut Context<Self>) -> AnyElement {
         let id = SharedString::from(format!("rollback-{version}"));
         if busy.version.as_deref() == Some(version) {
             return div().text_size(px(theme::ui_font_small())).text_color(color::muted_foreground())
                 .child(crate::localized_format!("正在下载 {}…", "Downloading {}…", version)).into_any_element();
         }
-        if !crate::update::can_replace_itself() {
+        if !replaceable {
             let url = format!("https://github.com/s1dashu/quiet-md/releases/tag/v{version}");
             return Button::outline(id).sized(ButtonSize::Sm).label(tr("下载此版本", "Download this version"))
                 .on_click(move |_, _, cx| { crate::editor::open_link(cx, &url); }).into_any_element();

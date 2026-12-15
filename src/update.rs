@@ -700,7 +700,13 @@ fn supported() -> bool {
     if override_url().is_some() { return true }
     if crate::devtools::scripted() { return false }
     #[cfg(target_os = "macos")]
-    { app_bundle().is_some_and(|app| team(&app).is_some() && developer_id(&app)) }
+    {
+        // Two codesign subprocesses a call, and 设置 › 更新日志 asks while drawing its 回滚 rows,
+        // every frame it scrolls (2026-12-15). The bundle cannot change under a running process:
+        // the answer is kept for its lifetime. The updater also asks at startup, off the UI thread.
+        static RELEASE_SIGNED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *RELEASE_SIGNED.get_or_init(|| app_bundle().is_some_and(|app| team(&app).is_some() && developer_id(&app)))
+    }
     #[cfg(target_os = "windows")]
     { std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("unins000.exe").is_file())).unwrap_or(false) }
     #[cfg(target_os = "linux")]
